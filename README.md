@@ -275,7 +275,7 @@ variant workflows patch it before building. `nvidia` pulls in `nvidia/doca`,
 Operator's driver can claim a passed-through GPU.
 
 The DOCA release the `nvidia/doca` role installs is `doca_version` in the same
-file (default `3.5.0`); override it with `-var doca_version=…` or a
+file (default `3.6.0`); override it with `-var doca_version=…` or a
 `PACKER_VAR_FILES` entry.
 
 **DOCA-OFED is built through DKMS**, not by compiling the `mlnx-ofa_kernel` RPM
