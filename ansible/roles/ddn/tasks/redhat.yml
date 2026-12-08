@@ -42,6 +42,31 @@
     state: present
     disable_gpg_check: yes
 
+# DOCA-OFED 3.6 no longer ships ofed-scripts, so ofed_info is gone. The DDN
+# pre-build script runs configure without --with-o2ib, and Lustre's o2ib
+# detection keys on `which ofed_info`: without it configure silently picks the
+# in-kernel RDMA headers, ko2iblnd is built against the in-kernel symbol CRCs,
+# and the loaded MOFED ib_core/rdma_cm reject it. Nothing fails at build time,
+# because lustre-load's `modprobe lustre` does not load ko2iblnd. Pass the
+# per-kernel MOFED tree explicitly ($5 and $3 are dkms' arch and kernelver in
+# the pre-build script's arguments), and order lustre after mlnx-ofa_kernel,
+# whose build creates that link, for the boot-time dkms autoinstall after a
+# kernel update.
+- name: Build lustre o2iblnd against the per-kernel MOFED tree
+  shell: |
+    set -euo pipefail
+    ver=$(rpm -q --qf '%{VERSION}' lustre-client-dkms)
+    pre="/usr/src/lustre-client-${ver}/lustre-dkms_pre-build.sh"
+    conf="/usr/src/lustre-client-${ver}/dkms.conf"
+    grep -q -- '--with-o2ib=' "$pre" \
+      || sed -i 's|\$KERNEL_STUFF \$GSS \$SERVER \$DKMS_CONFIG_OPTS|& --with-o2ib=/usr/src/ofa_kernel/$5/$3|' "$pre"
+    grep -q '^BUILD_DEPENDS' "$conf" || echo 'BUILD_DEPENDS[0]="mlnx-ofa_kernel"' >> "$conf"
+    dkms build -m lustre-client -v "$ver" -k "{{ ansible_kernel }}" --force \
+      || { tail -n 40 "/var/lib/dkms/lustre-client/${ver}/build/config.log"; exit 1; }
+    dkms install -m lustre-client -v "$ver" -k "{{ ansible_kernel }}" --force
+  args:
+    executable: /bin/bash
+
 - name: Find lustre client rpm files in /tmp folder
   find:
     name: "/tmp/prebuilt-lustre/{{ ansible_os_family }}-{{ ansible_distribution_major_version }}/{{ ansible_architecture }}/"

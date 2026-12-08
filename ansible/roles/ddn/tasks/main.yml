@@ -29,3 +29,16 @@
     name: "lustre-load"
     enabled: yes
     state: started
+
+# lustre-load only loads lustre, which does not depend on the o2ib LND, so a
+# ko2iblnd built against the wrong RDMA stack would pass the step above and
+# only fail on a node at the first `lnetctl net add --net o2ib`. Load it here
+# too: MOFED's ib_core/rdma_cm reject an o2iblnd whose symbol CRCs are not
+# theirs ("disagrees about version of symbol").
+- name: Load ko2iblnd at image build time to check it against the MOFED stack
+  shell: |
+    set -o pipefail
+    modprobe ko2iblnd || { dmesg | tail -n 20; exit 1; }
+  args:
+    executable: /bin/bash
+  changed_when: false

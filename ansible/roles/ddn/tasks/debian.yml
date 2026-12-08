@@ -51,6 +51,32 @@
     update_cache: yes
   with_items: "{{ dkms_deb_list }}"
 
+# The DDN dkms.conf builds o2iblnd with --with-o2ib=/usr/src/ofa_kernel/default,
+# the ofa_kernel_headers alternative that DOCA-OFED 3.6 no longer creates (its
+# postinst removes it; only the per-kernel /usr/src/ofa_kernel/<arch>/<kernel>
+# links are left). configure then stops with "bad --with-o2ib path", and the
+# package postinst swallows the failed build (`dkms build ... || true`), so no
+# lustre module is installed and lustre-load's `modprobe lustre` fails.
+# Point configure at the per-kernel MOFED tree instead (dkms expands $arch and
+# $kernelver for whichever kernel it builds), and order lustre after
+# mlnx-ofed-kernel, whose build creates that link, so dkms autoinstall after a
+# node-side kernel upgrade builds them in that order. Do not fall back to
+# --with-o2ib=yes: without ofed_info (gone in DOCA 3.6 too) that builds against
+# the in-kernel RDMA headers, and the loaded MOFED ib_core/rdma_cm reject the
+# resulting ko2iblnd's symbol CRCs.
+- name: Build lustre o2iblnd against the per-kernel MOFED tree
+  shell: |
+    set -euo pipefail
+    ver=$(dpkg-query -W -f='${Version}' lustre-client-modules-dkms | sed -e 's/-[^-]*$//')
+    conf="/usr/src/lustre-client-modules-${ver}/dkms.conf"
+    sed -i 's|--with-o2ib=/usr/src/ofa_kernel/default |--with-o2ib=/usr/src/ofa_kernel/$arch/$kernelver |' "$conf"
+    grep -q '^BUILD_DEPENDS' "$conf" || echo 'BUILD_DEPENDS[0]="mlnx-ofed-kernel"' >> "$conf"
+    dkms build -m lustre-client-modules -v "$ver" -k "{{ ansible_kernel }}" --force \
+      || { cat "/var/lib/dkms/lustre-client-modules/${ver}/build/make.log"; exit 1; }
+    dkms install -m lustre-client-modules -v "$ver" -k "{{ ansible_kernel }}" --force
+  args:
+    executable: /bin/bash
+
 - name: Find lustre client utils deb files in /tmp folder
   find:
     name: "/tmp/prebuilt-lustre/{{ ansible_distribution }}/{{ ansible_architecture }}/"
