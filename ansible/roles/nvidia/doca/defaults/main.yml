@@ -3,7 +3,7 @@ doca_repo_name: "DOCA Online Repo"
 doca_base_prefix: "https://linux.mellanox.com/public/repo/doca"
 # Fallback only: the build passes doca_version from packer/config/common.json
 # through ansible-args.json.
-doca_version: "3.5.0"
+doca_version: "3.6.1"
 doca_ofed_package: "doca-ofed"
 # IPoIB on InfiniBand links. Off: the platform uses IB for RDMA only (no address
 # on IB links), and a node must not come up with or without an IPoIB netdev

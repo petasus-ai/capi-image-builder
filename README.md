@@ -175,8 +175,11 @@ variant workflows patch it before building. `nvidia` pulls in `nvidia/doca`,
 `nvidia/cuda`, `ddn` and `vast`.
 
 The DOCA release the `nvidia/doca` role installs is `doca_version` in the same
-file (default `3.5.0`); override it with `-var doca_version=…` or a
-`PACKER_VAR_FILES` entry.
+file (default `3.6.1`); override it with `-var doca_version=…` or a
+`PACKER_VAR_FILES` entry. 3.6.1 is the floor for Ubuntu 24.04 kernels
+6.8.0-151 and later: those kernels added an argument to
+`xsk_buff_get_metadata()`, which breaks the 3.5.0 `mlnx-ofed-kernel-dkms`
+build (3.6.0 builds that module, but its `mlnx-nvme-dkms` does not).
 
 **DOCA-OFED is built through DKMS**, not by compiling the `mlnx-ofa_kernel` RPM
 with `doca-kernel-support`. On kernels newer than NVIDIA's qualified list that
