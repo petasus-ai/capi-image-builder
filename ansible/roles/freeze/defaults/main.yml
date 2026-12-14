@@ -1,10 +1,7 @@
 ---
-# Bakes the upgrade-freeze policy of the accelerator golden-image runbook into
-# the image itself: every kernel-coupled package is pinned so a routine
-# `apt upgrade` / `dnf upgrade` on a running node can never touch it. The
-# operator escape hatch is deliberate and explicit — remove the pin file /
-# exclude line (documented in the runbook) — so an unattended patch run cannot
-# do by accident what only a rebuild is supported to do on purpose.
+# Pins the packages listed below in the image, so a routine `apt upgrade` /
+# `dnf upgrade` on a running node cannot touch them; only a rebuild, or an
+# operator who lifts the freeze (README § Upgrade Freeze), moves them.
 #
 # Everything DOCA installs (mlnx-ofa_kernel, mlnx-ofed-kernel-dkms, the
 # nfsrdma/nvme DKMS modules) and the source-compiled VAST NFS client are kernel
@@ -17,13 +14,12 @@
 # Operator or a later host install), and pinning nvidia-* here would block
 # that legitimate install.
 #
-# Ported from edgestack-image-builder's freeze role; the glob lists follow §4
-# of the software-upgrade runbook minus the driver/CUDA families. Their union
-# is FREEZE_PKG_REGEX in scripts/supply-chain.conf — change them together.
+# FREEZE_PKG_REGEX in scripts/supply-chain.conf is the union of both lists
+# below: change them together.
 
 # Run a metadata-refreshing dry-run upgrade after pinning and fail the build if
-# any frozen package still shows up in the plan. Catches glob typos while a
-# build is cheap; costs one metadata fetch, which is cleaned up afterwards.
+# any frozen package still shows up in the plan, i.e. a pin or exclude that does
+# not take effect; costs one metadata fetch, which is cleaned up afterwards.
 freeze_verify: true
 
 # Debian/Ubuntu. dpkg globs, used verbatim in three places: the apt pin file

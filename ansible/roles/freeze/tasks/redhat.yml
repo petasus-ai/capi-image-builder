@@ -1,8 +1,7 @@
 ---
 # One layer suffices on EL: a dnf.conf exclude= glob hides frozen names from
-# every transaction, installed or not — the same mechanism the runbook applies
-# by hand, so `grep '^exclude=' /etc/dnf/dnf.conf` stays the operator's
-# visibility command. Side effect worth knowing: an intentional install of a
+# every transaction, installed or not; `grep '^exclude=' /etc/dnf/dnf.conf`
+# shows it to operators. Side effect worth knowing: an intentional install of a
 # frozen name needs `--disableexcludes=main`.
 #
 # Everything here is CLI, not the dnf module — EL8's dnf module needs

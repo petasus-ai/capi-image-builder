@@ -8,9 +8,8 @@
 # untouched.
 #
 # The supported way to move any of these is rebuilding the golden image and
-# redeploying the node — see the software-upgrade runbook. To override in an
-# emergency anyway, delete this file and unhold (`apt-mark showhold`), on a
-# snapshot you can restore.
+# redeploying the node. To override in an emergency anyway, delete this file
+# and unhold (`apt-mark showhold`), on a snapshot you can restore.
 
 Package: {{ freeze_apt_globs | join(' ') }}
 Pin: release *

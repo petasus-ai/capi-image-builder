@@ -1,10 +1,10 @@
 ---
-# Two independent layers, matching the runbook's model:
+# Two independent layers:
 #   pin file  — Pin-Priority: -1 leaves frozen names without an install
 #               candidate, which blocks upgrades AND the next kernel ABI's
 #               brand-new package names, which a hold cannot cover.
 #   apt-mark  — holds every INSTALLED match, so a full-upgrade resolver run
-#               errors out instead of quietly removing a pinned package, and
+#               keeps it back instead of removing or replacing it, and
 #               operators see the policy in `apt-mark showhold`.
 
 - name: Install the freeze pin file
