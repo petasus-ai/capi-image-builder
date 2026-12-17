@@ -11,13 +11,20 @@ ledger against dl.k8s.io is enough to decide what a scheduled run should
 dispatch, and it keeps no state in the repository that could drift from what
 was actually published.
 
-Which minor series are tracked:
+Which minor series are tracked: the newest TRACKED_MINORS (default 4) of
 
   * every series already present in quay. An image line, once started, follows
-    its upstream patches by itself; an end-of-life series simply stops moving
-    upstream, so it stops producing work without needing to be pruned here.
+    its upstream patches by itself.
   * plus the series of the overall stable.txt, so a brand new minor is picked
     up in the release it appears rather than waiting for a human to notice.
+
+"Newest" is by numeric minor (1.10 is newer than 1.9). This is the
+end-of-support cutoff: a new upstream minor pushes the oldest series out, and a
+series outside the window is logged and left alone — none of its patches is
+built or marked complete any more. Nothing already published for it is touched:
+its images and its kube-v<semver> releases stay. scripts/auto-remediate.sh
+reads the same variable with the same default, so the security rebuilds stop
+at the same series.
 
 Tags carrying a trailing build suffix (-cilium) are deliberately not matched:
 they come from a different branch of this repository and are dispatched by
@@ -41,6 +48,10 @@ Usage:
                                      also write the complete versions, a JSON
                                      array such as ["v1.36.5", "v1.37.1"]
 
+Environment:
+  TRACKED_MINORS   how many of the newest minor series to track (default 4);
+                   anything but a positive integer fails the run
+
 Output — one object per workflow dispatch that should happen:
   [{"workflow": "main.yaml", "os": "ubuntu", "kube_version": "v1.35.7",
     "missing": ["amd64", "aarch64"]}]
@@ -52,6 +63,7 @@ incomplete picture must never be mistaken for an empty one.
 
 import argparse
 import json
+import os
 import re
 import sys
 import urllib.error
@@ -79,6 +91,11 @@ WORKFLOW_ORDER = {workflow: index for index, (_flavour, workflow) in enumerate(F
 # one dispatch (one job per arch), so a half-published version is re-dispatched
 # whole; re-pushing the arch that already succeeded is idempotent.
 ARCHES = ("amd64", "aarch64")
+
+# How many minor series are tracked, newest first, unless TRACKED_MINORS says
+# otherwise. Keep in sync with scripts/auto-remediate.sh (same name, same
+# default), so the two loops agree on which series are still alive.
+TRACKED_MINORS_DEFAULT = 4
 
 TAG_RE = re.compile(
     r"^v(?P<version>\d+\.\d+\.\d+)(?P<flavour>-doca)?-(?P<arch>amd64|aarch64)$"
@@ -152,6 +169,25 @@ def series_of(version):
 
 def sort_key(version):
     return tuple(int(part) for part in version.lstrip("v").split("."))
+
+
+def tracked_minors():
+    """TRACKED_MINORS from the environment; unset or empty means the default."""
+    raw = os.environ.get("TRACKED_MINORS") or str(TRACKED_MINORS_DEFAULT)
+    if not re.fullmatch(r"[1-9][0-9]*", raw):
+        raise RuntimeError("TRACKED_MINORS must be a positive integer, got {!r}".format(raw))
+    return int(raw)
+
+
+def newest_series(series_set, count):
+    """Split minor series into (tracked, dropped), both oldest first.
+
+    tracked is the newest `count` of them, dropped the rest. Ordered by number,
+    field by field, so 1.10 is newer than 1.9.
+    """
+    ordered = sorted(series_set, key=sort_key)
+    cut = max(len(ordered) - count, 0)
+    return ordered[cut:], ordered[:cut]
 
 
 def upstream_stable(series=None):
@@ -230,6 +266,9 @@ def main():
         global log
         log = lambda _message: None  # noqa: E731 - deliberate no-op sink
 
+    # Read before any lookup, so a bad value fails the run up front.
+    minors = tracked_minors()
+
     ledgers = []
     series_set = set()
     for repo, os_input in IMAGE_REPOS:
@@ -246,7 +285,15 @@ def main():
         log("new   v{}: minor series not built before".format(series_of(latest)))
         series_set.add(series_of(latest))
 
-    targets = resolve_targets(series_set)
+    # End-of-support cutoff, applied to quay and stable.txt together: a new
+    # upstream minor counts here, so it pushes the oldest series out. Dropped
+    # series never reach targets, so they are neither dispatched nor marked
+    # complete below.
+    tracked, dropped = newest_series(series_set, minors)
+    for series in dropped:
+        log("skip  v{}: older than the newest {} minors".format(series, minors))
+
+    targets = resolve_targets(tracked)
 
     pending = []
     for repo, os_input, built in ledgers:

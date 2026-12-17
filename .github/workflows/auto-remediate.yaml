@@ -1,9 +1,11 @@
 name: Auto-remediate degraded images
 
 # Rebuild-to-patch loop (scripts/auto-remediate.sh): grade the newest patch of
-# every published kube series with the vendored portal formula and dispatch
-# main.yaml / doca_image.yaml for the combos whose actionable Critical/High
-# findings a rebuild would clear. The security twin of
+# each of the newest TRACKED_MINORS (default 4) published kube minor series
+# with the vendored portal formula and dispatch main.yaml / doca_image.yaml for
+# the combos whose actionable Critical/High findings a rebuild would clear.
+# Older series are past the end-of-support cutoff and are skipped — the same
+# cutoff auto-kube-release.yaml applies. The security twin of
 # auto-kube-release.yaml: that one rebuilds because upstream Kubernetes moved,
 # this one rebuilds because the distro shipped a fix the image lacks.
 # Scheduled after the SBOM mirror's daily re-scan (~03:55–06:15 UTC) so it

@@ -14,11 +14,18 @@
 # fix the image lacks. The rebuilt image republishes its tags and a fresh
 # report, the next run sees empty drivers, and the loop stands down.
 #
-# Scope per (os, flavour, minor series): the NEWEST patch only. Older patches
-# stay published for reproducibility but are not what operators deploy;
-# rebuilding v1.34.9 when v1.34.10 exists would burn a runner on an image
-# nobody consumes. -cilium tags never match the regex — that branch owns its
-# own schedule (same rule as pending-kube-builds.py).
+# Scope, series: the newest TRACKED_MINORS (default 4) minor series found in
+# quay, as one set across every repo and flavour, newest by numeric minor
+# (1.10 > 1.9). This is the end-of-support cutoff, the same one
+# pending-kube-builds.py applies (same variable, same default): an older
+# series is logged and skipped — never graded, never rebuilt — while its
+# published tags, reports and cooldown entries are left as they are.
+#
+# Scope per (os, flavour, tracked minor series): the NEWEST patch only. Older
+# patches stay published for reproducibility but are not what operators
+# deploy; rebuilding v1.36.9 when v1.36.10 exists would burn a runner on an
+# image nobody consumes. -cilium tags never match the regex — that branch owns
+# its own schedule (same rule as pending-kube-builds.py).
 #
 # Safety rails:
 #   MAX_DISPATCH     dispatches per run; one dispatch builds BOTH arches
@@ -33,6 +40,9 @@
 #                    repo variable to "false" to go live
 #
 # Env:  DRY_RUN (true) · MAX_DISPATCH (4) · COOLDOWN_HOURS (48)
+#       TRACKED_MINORS  how many of the newest minor series are graded (4);
+#                       anything but a positive integer fails the run. Keep
+#                       the default in sync with pending-kube-builds.py
 #       IGNORE_COOLDOWN dispatch combos that are still inside their cooldown
 #                       window (false). For catching up by hand when a
 #                       dispatch was recorded but the build never published —
@@ -59,6 +69,7 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 DRY_RUN="${DRY_RUN:-true}"
 MAX_DISPATCH="${MAX_DISPATCH:-4}"
 COOLDOWN_HOURS="${COOLDOWN_HOURS:-48}"
+TRACKED_MINORS="${TRACKED_MINORS:-4}"
 IGNORE_COOLDOWN="${IGNORE_COOLDOWN:-false}"
 # Normalised to a bare true/false: both values below are fed to jq --argjson.
 [[ "$IGNORE_COOLDOWN" == "true" ]] || IGNORE_COOLDOWN=false
@@ -84,6 +95,19 @@ gh_api() {
     -H "content-type: application/json" "$@"
 }
 
+# X.Y.Z (or X.Y) lines on stdin, any order, duplicates fine -> one line per
+# distinct minor series, oldest first: "keep X.Y" for the newest $1 of them,
+# "drop X.Y" for the rest. Numeric per field, so 1.10 sorts above 1.9.
+select_series() {
+  awk -F. 'NF >= 2 { print $1 "." $2 }' | sort -t. -k1,1n -k2,2n -u \
+    | awk -v n="$1" '{ s[NR] = $0 }
+        END { for (i = 1; i <= NR; i++) print (i > NR - n ? "keep " : "drop ") s[i] }'
+}
+
+# Checked before any lookup, so a bad value fails the run up front.
+[[ "$TRACKED_MINORS" =~ ^[1-9][0-9]*$ ]] \
+  || { log "ERROR: TRACKED_MINORS must be a positive integer, got '${TRACKED_MINORS}'"; exit 1; }
+
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/remediate.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/reports"
@@ -104,10 +128,9 @@ if [[ -n "$STATE_BRANCH" ]]; then
 fi
 [[ -s "$STATE_FILE" ]] || echo '{}' > "$STATE_FILE"
 
-# ---- sweep quay: newest patch per (os, flavour, series), fetch reports ------
-total=0 fetched=0
+# ---- sweep quay: every version tag of every repo ----------------------------
 for entry in "${REPO_LIST[@]}"; do
-  repo="${entry%%:*}"; os="${entry##*:}"
+  repo="${entry%%:*}"
   tagfile="$WORK/${repo}.tags"; : > "$tagfile"
   page=1
   while :; do
@@ -121,10 +144,36 @@ for entry in "${REPO_LIST[@]}"; do
     [[ "$(echo "$resp" | jq -r '.has_additional')" == "true" ]] || break
     page=$((page + 1))
   done
+done
+
+# ---- end-of-support cutoff: newest TRACKED_MINORS series --------------------
+# One set for the whole catalogue, not per os/flavour: a series is alive for
+# every image or for none. Same cutoff as pending-kube-builds.py, which also
+# counts upstream's newest minor before its first image lands here, so for
+# those few days it has already let go of the series this still grades.
+# A dropped series is only skipped — its tags, reports and any cooldown entry
+# in the state file stay untouched.
+selection=$(cut -d'|' -f2 "$WORK"/*.tags | select_series "$TRACKED_MINORS")
+tracked=$(echo "$selection" | awk '$1 == "keep" { printf "%s%s", sep, $2; sep = " " }')
+dropped=$(echo "$selection" | awk '$1 == "drop" { printf "%s%s", sep, $2; sep = " " }')
+for series in $dropped; do
+  log "skip v${series}: older than the newest ${TRACKED_MINORS} minors"
+done
+# "v1.36, v1.37, ..." for the log and the tracking issue.
+tracked_v=$(echo "$tracked" | sed -E 's/([0-9]+\.[0-9]+)/v\1/g; s/ /, /g')
+dropped_v=$(echo "$dropped" | sed -E 's/([0-9]+\.[0-9]+)/v\1/g; s/ /, /g')
+log "tracked series (newest ${TRACKED_MINORS}): ${tracked_v:-none}"
+
+# ---- newest patch per (os, flavour, tracked series), fetch reports ----------
+total=0 fetched=0
+for entry in "${REPO_LIST[@]}"; do
+  repo="${entry%%:*}"; os="${entry##*:}"
+  tagfile="$WORK/${repo}.tags"
   [[ -s "$tagfile" ]] || continue
 
   # Newest patch per (flavour, series): versions sort correctly under sort -V,
-  # and the newest is what operators actually deploy from each series.
+  # and the newest is what operators actually deploy from each series. Series
+  # outside the cutoff above are filtered out here, before any report fetch.
   while IFS='|' read -r flavour version; do
     suffix=""; [[ "$flavour" == "-doca" ]] && suffix="-doca"
     [[ "$flavour" == "plain" ]] && flavour_arg="" || flavour_arg="$flavour"
@@ -149,8 +198,9 @@ for entry in "${REPO_LIST[@]}"; do
           workflow: $workflow, kube_version: $version, flavour: $flavour, key: $key}' \
         >> "$WORK/meta.jsonl"
     done < <(grep "^${flavour}|${version}|" "$tagfile")
-  done < <(cut -d'|' -f1,2 "$tagfile" | sort -u | awk -F'|' '{
-      split($2, p, "."); series = $1 "|" p[1] "." p[2]
+  done < <(cut -d'|' -f1,2 "$tagfile" | sort -u | awk -F'|' -v tracked=" ${tracked} " '{
+      split($2, p, "."); if (index(tracked, " " p[1] "." p[2] " ") == 0) next
+      series = $1 "|" p[1] "." p[2]
       if (!(series in best) || (p[3] + 0) > best[series]) { best[series] = p[3] + 0; line[series] = $0 }
     } END { for (s in line) print line[s] }')
 done
@@ -275,7 +325,7 @@ body=$(cat <<EOF
 **${mode}** — $(date -u +%FT%TZ), formula: \`scripts/grade.mjs\` (portal formula v1, vendored)
 
 Kube images whose readiness grade a rebuild would improve — the newest patch
-of each published series only. The trigger is a non-empty \`drivers\` list:
+of each tracked minor series only. The trigger is a non-empty \`drivers\` list:
 actionable Critical/High findings whose fix the distribution really
 publishes, so the rebuild is guaranteed to clear them.
 
@@ -283,6 +333,9 @@ publishes, so the rebuild is guaranteed to clear them.
 |---|---|---|---|---|---|---|
 ${rows:-| _none_ | | | | | | |}
 
+- Tracked series: the newest ${TRACKED_MINORS} minors in quay
+  (${tracked_v:-none}); older ones (${dropped_v:-none}) are past the
+  end-of-support cutoff and are not graded or rebuilt (\`TRACKED_MINORS\`).
 - One dispatch builds **both architectures** of a combo.
 - Cap ${MAX_DISPATCH}/run, cooldown ${COOLDOWN_HOURS}h per combo; a combo whose
   workflow is already building is held for the next run.${ignore_note}

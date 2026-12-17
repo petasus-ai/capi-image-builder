@@ -433,7 +433,7 @@ case the tag name is the Kubernetes version to build.
 |---|---|
 | `main.yaml` | plain images, both distros and architectures |
 | `doca_image.yaml` | `-doca` variants (`accel_provider=nvidia`) |
-| `auto-kube-release.yaml` | nothing — daily detector that dispatches the two build workflows when upstream publishes a Kubernetes patch we have not built (`scripts/pending-kube-builds.py`) |
+| `auto-kube-release.yaml` | nothing — daily detector that dispatches the two build workflows when upstream publishes a Kubernetes patch we have not built, for the newest `TRACKED_MINORS` (default 4) minor series (`scripts/pending-kube-builds.py`) |
 | `auto-remediate.yaml` | nothing — daily detector that dispatches rebuilds for images whose readiness grade a rebuild would restore (see below) |
 | `check-sigstore-egress.yaml` | pre-flight: can the runners reach Fulcio, Rekor and the TUF CDN? Read-only, credential-free, no signing |
 
@@ -447,8 +447,10 @@ multi-arch manifest list, and then runs the supply-chain action.
 `scripts/auto-remediate.sh` — the security twin of `auto-kube-release.yaml`:
 that one rebuilds because upstream Kubernetes moved, this one rebuilds because
 the distro shipped a security fix the image lacks. It grades the **newest
-patch of every published series** (per distro and flavour; older patches stay
-published but are not what operators deploy) with `scripts/grade.mjs` and
+patch of each of the newest `TRACKED_MINORS` (default 4) published minor
+series** (per distro and flavour; older patches stay published but are not
+what operators deploy, and older series are past the end-of-support cutoff
+both detectors share) with `scripts/grade.mjs` and
 dispatches `main.yaml` / `doca_image.yaml` for combos with actionable
 Critical/High findings. Since the vulnerability pipeline reports
 `fix.availableInDistro`, those are by construction findings whose fix the

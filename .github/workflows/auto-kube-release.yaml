@@ -11,7 +11,10 @@ name: Auto build on new Kubernetes release
 # and a version dispatched by hand run the identical jobs.
 #
 # Scope is this branch's image line only (see the -cilium note in the script) —
-# the cilium branch carries its own schedule if and when it wants one.
+# the cilium branch carries its own schedule if and when it wants one — and
+# within it the newest TRACKED_MINORS (default 4) minor series: an older series
+# is past the end-of-support cutoff, so its patches are neither dispatched nor
+# marked complete (what is already published and released stays).
 #
 # Cost of a false negative is a month of delay; cost of a false positive is
 # hours of self-hosted runner time on an image nobody asked for. The script is
