@@ -52,6 +52,15 @@
 # the pre-build script's arguments), and order lustre after mlnx-ofa_kernel,
 # whose build creates that link, for the boot-time dkms autoinstall after a
 # kernel update.
+#
+# dkms 3.5 (EPEL 9 since 2026-12-17) exports the BUILD_DEPENDS modules'
+# Module.symvers as KBUILD_EXTRA_SYMBOLS. Lustre appends MOFED's
+# Module.symvers to that variable itself (configure and the generated Rules),
+# so modpost sees every MOFED symbol twice ("exported twice"): the configure
+# probes all fail, config.h falls back to ancient RDMA APIs and the build
+# breaks. Drop the injected value in both the pre-build script (configure)
+# and the make command (the module build); on dkms 3.4 neither is set, so
+# this is a no-op there.
 - name: Build lustre o2iblnd against the per-kernel MOFED tree
   shell: |
     set -euo pipefail
@@ -61,8 +70,18 @@
     grep -q -- '--with-o2ib=' "$pre" \
       || sed -i 's|\$KERNEL_STUFF \$GSS \$SERVER \$DKMS_CONFIG_OPTS|& --with-o2ib=/usr/src/ofa_kernel/$5/$3|' "$pre"
     grep -q '^BUILD_DEPENDS' "$conf" || echo 'BUILD_DEPENDS[0]="mlnx-ofa_kernel"' >> "$conf"
+    grep -q '^unset KBUILD_EXTRA_SYMBOLS' "$pre" || sed -i '1a unset KBUILD_EXTRA_SYMBOLS' "$pre"
+    grep -q '^MAKE\[0\]="env -u KBUILD_EXTRA_SYMBOLS ' "$conf" \
+      || sed -i 's|^MAKE\[0\]="make |MAKE[0]="env -u KBUILD_EXTRA_SYMBOLS make |' "$conf"
+    grep -q '^MAKE\[0\]="env -u KBUILD_EXTRA_SYMBOLS ' "$conf" \
+      || { echo "dkms.conf has no MAKE[0]=\"make ...\" line to patch:"; grep '^MAKE' "$conf"; exit 1; }
+    # configure exits 0 even when its probes fail, so show what broke: the
+    # duplicate-export count from config.log and the compiler errors.
     dkms build -m lustre-client -v "$ver" -k "{{ ansible_kernel }}" --force \
-      || { tail -n 40 "/var/lib/dkms/lustre-client/${ver}/build/config.log"; exit 1; }
+      || { b="/var/lib/dkms/lustre-client/${ver}/build"
+           echo "config.log 'exported twice' lines: $(grep -c 'exported twice' "$b/config.log" || true)"
+           grep -m 40 ' error: ' "$b/make.log" || tail -n 40 "$b/make.log"
+           exit 1; }
     dkms install -m lustre-client -v "$ver" -k "{{ ansible_kernel }}" --force
   args:
     executable: /bin/bash
