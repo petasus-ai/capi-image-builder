@@ -231,6 +231,20 @@ verify_raw() {
   die "raw mirror verification failed: ${url}"
 }
 
+clone_mirror() {
+  local dest=$1 attempt attempts=5
+  for attempt in $(seq 1 "$attempts"); do
+    rm -rf "$dest"
+    if GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 --branch "$MIRROR_BRANCH" "$MIRROR_HTTPS" "$dest"; then
+      return 0
+    fi
+    [[ $attempt -lt $attempts ]] || break
+    log "mirror clone failed (attempt ${attempt}/${attempts}) — retrying"
+    sleep $((attempt * 15))
+  done
+  die "failed to clone the mirror after ${attempts} attempts"
+}
+
 cmd_run() {
   [[ $# -eq 2 ]] || usage
   local repo=$1 tag=$2
@@ -249,7 +263,7 @@ cmd_run() {
   WORK=$(mktemp -d)
   trap cleanup EXIT
 
-  GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 --branch "$MIRROR_BRANCH" "$MIRROR_HTTPS" "$WORK/mirror"
+  clone_mirror "$WORK/mirror"
   local dest_rel="${repo}/sha256-${hex}.signature.json"
   if [[ -f "$WORK/mirror/$dest_rel" && "$PROV_FORCE" != "true" ]]; then
     log "signature sidecar already published for ${digest} — skipping (set PROV_FORCE=true to re-sign)"

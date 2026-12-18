@@ -11,6 +11,11 @@
     dest: /tmp/nerdctl.tar.gz
     validate_certs: no
     mode: '0500'
+    timeout: 60
+  register: nerdctl_download
+  until: nerdctl_download is succeeded
+  retries: 5
+  delay: 15
 
 - name: creates nerdctl tmp directory
   file:
@@ -70,6 +75,11 @@
     dest: /tmp/helm.tar.gz
     checksum: "sha256:https://get.helm.sh/helm-v{{ helm_version }}-linux-{{ distro_arch }}.tar.gz.sha256sum"
     mode: '0600'
+    timeout: 60
+  register: helm_download
+  until: helm_download is succeeded
+  retries: 5
+  delay: 15
 
 - name: creates helm tmp directory
   file:

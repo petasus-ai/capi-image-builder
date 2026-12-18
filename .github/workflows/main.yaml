@@ -46,10 +46,6 @@ on:
         required: true
         default: false
         type: boolean
-# Per-attempt packer build timeout (healthy QEMU builds run ~20 min). A stalled SNAT is
-# killed at this bound so the job fails fast for a manual re-run.
-env:
-  PACKER_BUILD_TIMEOUT: "40m"
 # id-token: write mints the OIDC token cosign exchanges with Fulcio for a
 # keyless signing certificate. Declaring permissions replaces the default token
 # scopes for every job in the file; contents: read is all these jobs need from

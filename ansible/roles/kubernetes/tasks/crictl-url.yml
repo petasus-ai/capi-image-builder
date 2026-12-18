@@ -17,6 +17,11 @@
     url: "{{ crictl_sha256 }}"
     dest: /tmp/crictl.tar.gz.sha256
     mode: "0600"
+    timeout: 60
+  register: crictl_checksum_download
+  until: crictl_checksum_download is succeeded
+  retries: 5
+  delay: 15
 
 - name: Register checksum value for crictl
   slurp:
@@ -31,6 +36,11 @@
     checksum: sha256:{{ sha256 }}
     dest: /tmp/crictl.tar.gz
     mode: 0600
+    timeout: 60
+  register: crictl_download
+  until: crictl_download is succeeded
+  retries: 5
+  delay: 15
 
 - name: Create "{{ sysusrlocal_prefix }}/bin" directory
   file:

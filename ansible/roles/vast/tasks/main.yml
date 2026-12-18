@@ -10,9 +10,15 @@
 
 - name: Download and run the latest VAST download script
   shell: |
+    set -o pipefail
     curl -sSf {{ vast_nfs_url }} | bash -s
   args:
     chdir: "{{ vast_work_dir }}"
+    executable: /bin/bash
+  register: vast_download
+  until: vast_download is succeeded
+  retries: 5
+  delay: 15
 
 - name: Find the downloaded tarball
   find:

@@ -26,6 +26,11 @@
     dest: "{{ _trusted_key_path }}"
     mode: '0644'
     force: yes
+    timeout: 60
+  register: doca_keyring_download
+  until: doca_keyring_download is succeeded
+  retries: 5
+  delay: 15
 
 - name: Create apt source file for DOCA
   copy:

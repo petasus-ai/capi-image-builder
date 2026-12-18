@@ -183,6 +183,20 @@ resolve_digest() {
 
 # grype's descriptor.db.built path changed across DB schema versions; coalesce
 # the known locations. Echoes the RFC3339 timestamp or "" if absent.
+clone_mirror() {
+  local dest=$1 attempt attempts=5
+  for attempt in $(seq 1 "$attempts"); do
+    rm -rf "$dest"
+    if GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 --branch "$MIRROR_BRANCH" "$MIRROR_HTTPS" "$dest"; then
+      return 0
+    fi
+    [[ $attempt -lt $attempts ]] || break
+    log "mirror clone failed (attempt ${attempt}/${attempts}) — retrying"
+    sleep $((attempt * 15))
+  done
+  die "failed to clone the mirror after ${attempts} attempts"
+}
+
 db_built() { jq -r '(.descriptor.db.built // .descriptor.db.status.built // "")' "$1" 2>/dev/null || echo ""; }
 
 to_epoch() { date -d "$1" +%s 2>/dev/null || echo 0; }
@@ -203,7 +217,7 @@ cmd_run() {
   WORK=$(mktemp -d)
   trap cleanup EXIT
 
-  GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 --branch "$MIRROR_BRANCH" "$MIRROR_HTTPS" "$WORK/mirror"
+  clone_mirror "$WORK/mirror"
   local sbom_rel="${repo}/sha256-${hex}.spdx.json"
   local vuln_rel="${repo}/sha256-${hex}.vuln.json"
   local sbom="$WORK/mirror/${sbom_rel}"

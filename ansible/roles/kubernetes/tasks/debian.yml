@@ -16,6 +16,10 @@
   apt_key:
     url: "{{ kubernetes_deb_gpg_key }}"
     state: present
+  register: kubernetes_key_download
+  until: kubernetes_key_download is succeeded
+  retries: 5
+  delay: 15
 
 - name: Add the Kubernetes repo
   apt_repository:

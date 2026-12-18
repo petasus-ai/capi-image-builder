@@ -169,8 +169,17 @@ resolve_digest() {
 }
 
 clone_mirror() {
-  local dest=$1
-  GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 --branch "$MIRROR_BRANCH" "$MIRROR_HTTPS" "$dest"
+  local dest=$1 attempt attempts=5
+  for attempt in $(seq 1 "$attempts"); do
+    rm -rf "$dest"
+    if GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 --branch "$MIRROR_BRANCH" "$MIRROR_HTTPS" "$dest"; then
+      return 0
+    fi
+    [[ $attempt -lt $attempts ]] || break
+    log "mirror clone failed (attempt ${attempt}/${attempts}) — retrying"
+    sleep $((attempt * 15))
+  done
+  die "failed to clone the mirror after ${attempts} attempts"
 }
 
 build_fallback_image() {
