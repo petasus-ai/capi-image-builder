@@ -24,6 +24,11 @@
 # also what keeps OFA, lustre and vastnfs on one kernel.
 # kernel-devel-matched satisfies dkms' rich dependency
 # "(kernel-devel-matched if kernel-core)" (https://src.fedoraproject.org/rpms/dkms).
+# Pin it to the running kernel like the other kernel packages: unpinned, dnf
+# picks the newest kernel-devel-matched, and while a mirror is mid-sync
+# appstream can carry a new kernel's kernel-devel-matched before baseos carries
+# its kernel-core, so the depsolve fails ("nothing provides kernel-core =
+# 5.14.0-741.36.1.el9_9").
 - name: Install DKMS OFED build prerequisites (match the running kernel)
   dnf:
     name:
@@ -33,7 +38,7 @@
       - "kernel-devel-{{ ansible_kernel }}"
       - "kernel-headers-{{ ansible_kernel }}"
       - "kernel-modules-extra-{{ ansible_kernel }}"
-      - kernel-devel-matched
+      - "kernel-devel-matched-{{ ansible_kernel }}"
       - elfutils-libelf-devel
     state: present
 
