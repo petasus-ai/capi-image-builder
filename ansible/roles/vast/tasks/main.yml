@@ -8,11 +8,37 @@
     state: directory
     mode: '0755'
 
+# download.sh fetches meta.json, the release's meta.json and the tarball with
+# bare `curl -sSf`: no retry and no time limit, so one empty reply failed the
+# build and one stalled connection held it until packer's timeout. Its curls
+# read $CURL_HOME/.curlrc, which retries each request and aborts a stalled one;
+# timeout(1) bounds the script as a whole, and the task retries it. (The
+# task-level `timeout` keyword is no substitute: its failure is not retried.)
+- name: Give the VAST download's curl calls retries and time limits
+  copy:
+    dest: "{{ vast_work_dir }}/.curlrc"
+    content: |
+      connect-timeout = 20
+      speed-limit = 1000
+      speed-time = 60
+      retry = 5
+      retry-all-errors
+    mode: '0644'
+
 - name: Download and run the latest VAST download script
   shell: |
-    curl -sSf {{ vast_nfs_url }} | bash -s
+    set -euo pipefail
+    curl -sSf -o download.sh {{ vast_nfs_url }}
+    timeout -k 10 600 bash download.sh
   args:
     chdir: "{{ vast_work_dir }}"
+    executable: /bin/bash
+  environment:
+    CURL_HOME: "{{ vast_work_dir }}"
+  register: vast_download
+  until: vast_download is succeeded
+  retries: 2
+  delay: 15
 
 - name: Find the downloaded tarball
   find:

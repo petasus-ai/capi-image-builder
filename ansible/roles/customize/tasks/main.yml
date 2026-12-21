@@ -16,6 +16,11 @@
     dest: /tmp/nerdctl.tar.gz
     validate_certs: no
     mode: '0500'
+    timeout: 60
+  register: nerdctl_download
+  until: nerdctl_download is succeeded
+  retries: 5
+  delay: 15
 
 - name: creates nerdctl tmp directory
   file:

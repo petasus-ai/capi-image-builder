@@ -7,9 +7,17 @@
 # The flags are the exact contents of the config that stood here -- image
 # repository, Kubernetes version, CRI socket -- and `kubeadm config images
 # list` is already driven the same way in containerd/tasks/pause.yml.
+#
+# kubeadm retries each pull itself, but back to back, so a registry hiccup of
+# more than a few seconds still fails it. On a retry containerd re-fetches only
+# the manifests; layers it already has are not downloaded again.
 - name: Kubeadm pull images
   shell: >-
     kubeadm config images pull
     --kubernetes-version {{ kubernetes_semver }}
     --image-repository {{ kubernetes_container_registry }}
     --cri-socket {{ containerd_cri_socket }}
+  register: kubernetes_images_pull
+  until: kubernetes_images_pull is succeeded
+  retries: 3
+  delay: 15

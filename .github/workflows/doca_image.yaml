@@ -86,7 +86,7 @@ jobs:
           echo "kube-minor-version=$KUBE_MINOR_VERSION" >> "$GITHUB_OUTPUT"
 
           # Resolve the exact deb package revision (e.g. -1.1, -2.1) from the pkgs.k8s.io index
-          KUBE_DEB_VERSION=$(curl -sfL "https://pkgs.k8s.io/core:/stable:/v${KUBE_MINOR_VERSION}/deb/Packages" \
+          KUBE_DEB_VERSION=$(curl -sfL --retry 5 --retry-connrefused --connect-timeout 20 --max-time 120 "https://pkgs.k8s.io/core:/stable:/v${KUBE_MINOR_VERSION}/deb/Packages" \
             | grep -m1 -oE "^Version: ${KUBE_PATCH_VERSION}-[0-9.]+" | cut -d' ' -f2)
           KUBE_DEB_VERSION=${KUBE_DEB_VERSION:-${KUBE_PATCH_VERSION}-1.1}
 
@@ -124,7 +124,7 @@ jobs:
           # PACKER_VAR_FILES into ABSOLUTE_PACKER_VAR_FILES and appends it after
           # the distro var file, so this override wins iso_url/iso_checksum.
           PACKER_VAR_FILES: ${{ runner.temp }}/iso-override.json
-          PACKER_BUILD_TIMEOUT: 120m
+          PACKER_BUILD_TIMEOUT: 150m
         run: make build-qemu-ubuntu-2404
 
       - name: Create Dockerfile
@@ -209,7 +209,7 @@ jobs:
           echo "kube-minor-version=$KUBE_MINOR_VERSION" >> "$GITHUB_OUTPUT"
 
           # Resolve the exact deb package revision (e.g. -1.1, -2.1) from the pkgs.k8s.io index
-          KUBE_DEB_VERSION=$(curl -sfL "https://pkgs.k8s.io/core:/stable:/v${KUBE_MINOR_VERSION}/deb/Packages" \
+          KUBE_DEB_VERSION=$(curl -sfL --retry 5 --retry-connrefused --connect-timeout 20 --max-time 120 "https://pkgs.k8s.io/core:/stable:/v${KUBE_MINOR_VERSION}/deb/Packages" \
             | grep -m1 -oE "^Version: ${KUBE_PATCH_VERSION}-[0-9.]+" | cut -d' ' -f2)
           KUBE_DEB_VERSION=${KUBE_DEB_VERSION:-${KUBE_PATCH_VERSION}-1.1}
 
@@ -247,7 +247,7 @@ jobs:
           # PACKER_VAR_FILES into ABSOLUTE_PACKER_VAR_FILES and appends it after
           # the distro var file, so this override wins iso_url/iso_checksum.
           PACKER_VAR_FILES: ${{ runner.temp }}/iso-override.json
-          PACKER_BUILD_TIMEOUT: 120m
+          PACKER_BUILD_TIMEOUT: 150m
         run: make build-qemu-rockylinux-9-uefi
 
       - name: Create Dockerfile
@@ -336,7 +336,7 @@ jobs:
           echo "kube-minor-version=$KUBE_MINOR_VERSION" >> "$GITHUB_OUTPUT"
 
           # Resolve the exact deb package revision (e.g. -1.1, -2.1) from the pkgs.k8s.io index
-          KUBE_DEB_VERSION=$(curl -sfL "https://pkgs.k8s.io/core:/stable:/v${KUBE_MINOR_VERSION}/deb/Packages" \
+          KUBE_DEB_VERSION=$(curl -sfL --retry 5 --retry-connrefused --connect-timeout 20 --max-time 120 "https://pkgs.k8s.io/core:/stable:/v${KUBE_MINOR_VERSION}/deb/Packages" \
             | grep -m1 -oE "^Version: ${KUBE_PATCH_VERSION}-[0-9.]+" | cut -d' ' -f2)
           KUBE_DEB_VERSION=${KUBE_DEB_VERSION:-${KUBE_PATCH_VERSION}-1.1}
 
@@ -374,7 +374,7 @@ jobs:
           # PACKER_VAR_FILES into ABSOLUTE_PACKER_VAR_FILES and appends it after
           # the distro var file, so this override wins iso_url/iso_checksum.
           PACKER_VAR_FILES: ${{ runner.temp }}/iso-override.json
-          PACKER_BUILD_TIMEOUT: 120m
+          PACKER_BUILD_TIMEOUT: 150m
         run: make build-qemu-ubuntu-2404-aarch64
 
       - name: Create Dockerfile
@@ -459,7 +459,7 @@ jobs:
           echo "kube-minor-version=$KUBE_MINOR_VERSION" >> "$GITHUB_OUTPUT"
           
           # Resolve the exact deb package revision (e.g. -1.1, -2.1) from the pkgs.k8s.io index
-          KUBE_DEB_VERSION=$(curl -sfL "https://pkgs.k8s.io/core:/stable:/v${KUBE_MINOR_VERSION}/deb/Packages" \
+          KUBE_DEB_VERSION=$(curl -sfL --retry 5 --retry-connrefused --connect-timeout 20 --max-time 120 "https://pkgs.k8s.io/core:/stable:/v${KUBE_MINOR_VERSION}/deb/Packages" \
             | grep -m1 -oE "^Version: ${KUBE_PATCH_VERSION}-[0-9.]+" | cut -d' ' -f2)
           KUBE_DEB_VERSION=${KUBE_DEB_VERSION:-${KUBE_PATCH_VERSION}-1.1}
 
@@ -497,7 +497,7 @@ jobs:
           # PACKER_VAR_FILES into ABSOLUTE_PACKER_VAR_FILES and appends it after
           # the distro var file, so this override wins iso_url/iso_checksum.
           PACKER_VAR_FILES: ${{ runner.temp }}/iso-override.json
-          PACKER_BUILD_TIMEOUT: 120m
+          PACKER_BUILD_TIMEOUT: 150m
         run: make build-qemu-rockylinux-9-uefi-aarch64
 
       - name: Create Dockerfile

@@ -14,13 +14,17 @@
 # guest reaches GitHub through packer's SNAT, which drops long transfers now and
 # then (early EOF mid-clone). depth:1 skips the history of superseded packages
 # to shrink that window, and since a failed `git clone` removes its destination,
-# the retries start clean.
+# the retries start clean. git has no transfer timeout of its own, so a clone
+# held under 1 KB/s for 5 minutes is aborted and retried instead of hanging.
 - name: Clone pre-built lustre repository
   git:
     repo: "{{ lustre_repo }}"
     dest: /tmp/prebuilt-lustre
     version: main
     depth: 1
+  environment:
+    GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+    GIT_HTTP_LOW_SPEED_TIME: "300"
   register: lustre_clone
   retries: 3
   delay: 10

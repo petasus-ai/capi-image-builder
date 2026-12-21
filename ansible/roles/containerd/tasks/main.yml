@@ -20,11 +20,18 @@
 
 # TODO(vincepri): Use deb/rpm packages once available.
 # See https://github.com/containerd/containerd/issues/1508 for context.
+# Downloads outside the package manager retry and wait past get_url's 10 s
+# default: a build VM shares its egress with every concurrent build.
 - name: Download containerd checksum
   get_url:
     url: "{{ containerd_sha256 }}"
     dest: /tmp/containerd.tar.gz.sha256sum
     mode: 0600
+    timeout: 60
+  register: containerd_checksum_download
+  until: containerd_checksum_download is succeeded
+  retries: 5
+  delay: 15
 
 - name: Register checksum value for containerd
   shell: cat /tmp/containerd.tar.gz.sha256sum | awk '{ print $1 }'
@@ -38,6 +45,11 @@
     checksum: "sha256:{{ sha256 }}"
     dest: /tmp/containerd.tar.gz
     mode: 0600
+    timeout: 60
+  register: containerd_download
+  until: containerd_download is succeeded
+  retries: 5
+  delay: 15
 
 # containerd release tarballs (>= 2.0) ship only the containerd binaries; the
 # systemd unit and runc are published separately (the cri-containerd-cni
@@ -47,6 +59,11 @@
     url: "{{ containerd_service_url }}"
     dest: /tmp/containerd.service
     mode: 0600
+    timeout: 60
+  register: containerd_service_download
+  until: containerd_service_download is succeeded
+  retries: 5
+  delay: 15
 
 - name: Download runc
   get_url:
@@ -54,6 +71,11 @@
     checksum: "sha256:{{ containerd_runc_checksum_url }}"
     dest: /tmp/runc
     mode: 0600
+    timeout: 60
+  register: containerd_runc_download
+  until: containerd_runc_download is succeeded
+  retries: 5
+  delay: 15
 
 - name: Create a directory if it does not exist
   file:
