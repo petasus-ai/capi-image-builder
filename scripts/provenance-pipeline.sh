@@ -17,7 +17,7 @@
 # statement stays registry-only, complete and unmodified, where
 # `cosign verify-attestation` reads it.
 #
-# Scope: per-arch digests only. A manifest index (latest/latest-csap) is refused
+# Scope: per-arch digests only. A manifest index (<version>-cilium) is refused
 # — its digest changes whenever either arch is rebuilt via `docker manifest
 # create --amend`, so an index signature goes stale immediately.
 #
