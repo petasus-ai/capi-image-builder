@@ -269,11 +269,14 @@ cmd_run() {
 
   # Self-check for acceptance criterion #5: the declared predicateType must be
   # SLSA v1, which a type round-trip through verify-attestation cannot catch.
-  # --predicate-type filters server-side; without it a second attestation would
-  # make the payload stream ambiguous.
+  # --predicate-type drops attestations of other types; without it a second
+  # attestation would make the payload stream ambiguous. A re-run (PROV_FORCE, or
+  # a backfill after a run that attested but never published) leaves the earlier
+  # attestation in place, so identical types collapse to one line.
   local declared
   declared=$(cosign download attestation --predicate-type="$SLSA_PREDICATE_URI" "$ref" 2>/dev/null \
-    | jq -r '.payload' | base64 -d | jq -r '.predicateType')
+    | jq -r '.payload' | base64 -d | jq -r '.predicateType' | sort -u) \
+    || die "could not read the ${SLSA_PREDICATE_URI} attestation on ${ref}"
   [[ "$declared" == "$SLSA_PREDICATE_URI" ]] \
     || die "attestation declares '${declared}', expected '${SLSA_PREDICATE_URI}'"
   log "attestation predicateType verified: ${declared}"
